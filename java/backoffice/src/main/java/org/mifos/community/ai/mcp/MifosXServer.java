@@ -37,6 +37,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
+import java.util.function.Supplier;
 import org.jboss.logging.Logger;
 
 import org.mifos.community.ai.mcp.client.MifosXClient;
@@ -50,6 +51,8 @@ public class MifosXServer {
 
     @RestClient
     MifosXClient mifosXClient;
+
+    Supplier<LocalDate> currentDateSupplier = LocalDate::now;
     
     @Inject
     Validator validator;
@@ -459,7 +462,7 @@ public class MifosXServer {
                 ? transactionDate
                 : (template.getDate() != null && !template.getDate().isBlank()
                         ? template.getDate()
-                        : LocalDate.now().format(DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.ENGLISH)));
+                        : currentDateSupplier.get().format(DateTimeFormatter.ofPattern("dd MMMM yyyy", Locale.ENGLISH)));
         savingsTransaction.setTransactionDate(resolvedDate);
 
         String jsonSavingsTransaction = ow.writeValueAsString(savingsTransaction);
