@@ -454,12 +454,12 @@ def update_loan(
     if isinstance(loan_id, bool) or not isinstance(loan_id, int) or loan_id <= 0:
         return {"error": f"Invalid loan_id: {loan_id}. Must be a positive integer."}
     if principal is not None:
-        if (
-            isinstance(principal, bool)
-            or not isinstance(principal, (int, float))
-            or principal <= 0
-            or not math.isfinite(principal)
-        ):
+        if isinstance(principal, bool) or not isinstance(principal, (int, float)) or principal <= 0:
+            return {"error": f"Invalid principal: {principal}. Must be a positive number."}
+        try:
+            if not math.isfinite(principal):
+                return {"error": f"Invalid principal: {principal}. Must be a positive number."}
+        except OverflowError:
             return {"error": f"Invalid principal: {principal}. Must be a positive number."}
     if months is not None:
         if isinstance(months, bool) or not isinstance(months, int) or months <= 0:

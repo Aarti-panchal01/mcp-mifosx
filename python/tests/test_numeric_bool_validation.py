@@ -2,11 +2,13 @@ import os
 import sys
 
 import pytest
+from pydantic import TypeAdapter, ValidationError as PydanticValidationError
 
 PYTHON_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if PYTHON_DIR not in sys.path:
     sys.path.insert(0, PYTHON_DIR)
 
+import mcp_server  # noqa: E402
 from core.validation_engine import ValidationError, validate_input  # noqa: E402
 from tools.domains import clients, loans  # noqa: E402
 
@@ -53,8 +55,39 @@ def test_domain_tools_reject_bool_and_non_finite_without_http(monkeypatch):
     assert "error" in loans.update_loan.func(loan_id=1, principal=True)
     assert "error" in loans.update_loan.func(loan_id=1, principal=float("nan"))
     assert "error" in loans.update_loan.func(loan_id=1, principal=float("inf"))
+    assert "error" in loans.update_loan.func(loan_id=1, principal=10**400)
     assert "error" in loans.update_loan.func(loan_id=1, months=True)
     assert "error" in loans.update_loan.func(loan_id=1, product_id=True)
     assert "error" in loans.delete_loan.func(loan_id=True)
     assert "error" in clients.update_client.func(client_id=True, firstname="Ada")
     assert "error" in clients.delete_client.func(client_id=True)
+
+
+@pytest.mark.parametrize(
+    "tool_obj,kwargs",
+    [
+        (mcp_server.update_existing_client, {"clientId": True}),
+        (mcp_server.delete_client_profile, {"clientId": True}),
+        (mcp_server.update_existing_loan, {"loanId": True}),
+        (mcp_server.update_existing_loan, {"loanId": 1, "principal": True}),
+        (mcp_server.update_existing_loan, {"loanId": 1, "months": True}),
+        (mcp_server.update_existing_loan, {"loanId": 1, "productId": True}),
+        (mcp_server.delete_loan_app, {"loanId": True}),
+        (mcp_server.create_new_charge, {"name": "Fee", "amount": True}),
+        (mcp_server.update_existing_charge, {"chargeId": True}),
+        (mcp_server.update_existing_charge, {"chargeId": 1, "amount": True}),
+    ],
+)
+def test_mcp_tool_annotations_reject_bool_before_coercion(tool_obj, kwargs):
+    fn = getattr(tool_obj, "fn", tool_obj)
+    adapter = TypeAdapter(fn)
+    with pytest.raises(PydanticValidationError):
+        adapter.validate_python(kwargs)
+
+
+def test_mcp_tool_annotations_accept_int_for_strict_float(monkeypatch):
+    monkeypatch.setattr(mcp_server.create_charge_domain, "func", lambda *args: {"resourceId": 1})
+    fn = getattr(mcp_server.create_new_charge, "fn", mcp_server.create_new_charge)
+    adapter = TypeAdapter(fn)
+    result = adapter.validate_python({"name": "Fee", "amount": 100})
+    assert result == {"resourceId": 1}
